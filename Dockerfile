@@ -1,5 +1,5 @@
-# Immagine base: Node.js 22 su Alpine (leggera)
-FROM node:22-alpine
+# Immagine base: Node.js 26 su Alpine (leggera)
+FROM node:26-alpine
 
 # Cartella di lavoro dell'applicazione nel container
 WORKDIR /app
