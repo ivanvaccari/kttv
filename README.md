@@ -75,6 +75,16 @@ volumes:
 
 Start it with `docker compose up --build -d`, follow the logs with `docker compose logs -f app`, and stop it with `docker compose down`. Add `-v` to `down` to also delete the data volume.
 
+### CI: image on Docker Hub
+
+The GitHub Actions workflow [.github/workflows/docker.yml](.github/workflows/docker.yml) builds and pushes the image to Docker Hub as `<DOCKERHUB_USERNAME>/kv-app` (`linux/amd64` only).
+
+- Push to `main`: tags `latest` and `sha-<commit>`.
+- Git tag `v1.2.3`: tags `1.2.3` and `1.2`.
+- Pull request: build only, no push.
+
+It needs two repository secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token with Read & Write permission).
+
 ## Run locally (development)
 
 Requirements: Node.js 22 or later and a reachable PostgreSQL instance.
