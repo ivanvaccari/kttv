@@ -27,8 +27,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Nome del repository dell'immagine su Docker Hub (sotto il profilo DOCKERHUB_USERNAME)
-  IMAGE_NAME: ivaccari/kttv
+  # Nome del repository dell'immagine su Docker Hub, SENZA il nome utente:
+  # il prefisso "<DOCKERHUB_USERNAME>/" viene aggiunto automaticamente (immagine finale: <utente>/kttv)
+  IMAGE_NAME: kttv
 
 jobs:
   # Build e push dell'immagine

@@ -77,7 +77,7 @@ Start it with `docker compose up --build -d`, follow the logs with `docker compo
 
 ### CI: image on Docker Hub
 
-The GitHub Actions workflow [.github/workflows/docker.yml](.github/workflows/docker.yml) builds and pushes the image to Docker Hub as `<DOCKERHUB_USERNAME>/kv-app` (`linux/amd64` only).
+The GitHub Actions workflow [.github/workflows/docker.yml](.github/workflows/docker.yml) builds and pushes the image to Docker Hub as `<DOCKERHUB_USERNAME>/kttv` (`linux/amd64` only).
 
 - Push to `main`: tags `latest` and `sha-<commit>`.
 - Git tag `v1.2.3`: tags `1.2.3` and `1.2`.
