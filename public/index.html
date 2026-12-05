@@ -59,7 +59,8 @@
   async function loadStats() {
     const footer = document.getElementById('stat-footer');
     try {
-      const res = await fetch('/api/stats');
+      // Percorso relativo: funziona anche quando il servizio è montato sotto BASE_PATH
+      const res = await fetch('api/stats');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const s = await res.json();
       document.getElementById('stat-keys').textContent = s.keys;
@@ -159,6 +160,7 @@ Every <code>POST</code> on the key resets the count; reads (<code>GET</code>) do
   <tr><td><code>MAX_BODY</code></td><td>50kb</td><td>Maximum body size</td></tr>
   <tr><td><code>RATE_LIMIT</code></td><td>60</td><td>Requests per minute per IP</td></tr>
   <tr><td><code>TRUST_PROXY</code></td><td>0</td><td>Number of reverse proxies in front of the service (to read the real IP)</td></tr>
+  <tr><td><code>BASE_PATH</code></td><td>"" (empty)</td><td>Prefix added in front of all routes, this page included. With <code>BASE_PATH=/kv</code>: <code>/kv/api/kv/{key}</code>, <code>/kv/api/stats</code>, page at <code>/kv/</code></td></tr>
 </table>
 <p>The values shown on this page are the defaults.</p>
 </body>

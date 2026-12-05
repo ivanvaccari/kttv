@@ -59,7 +59,8 @@
   async function loadStats() {
     const footer = document.getElementById('stat-footer');
     try {
-      const res = await fetch('/api/stats');
+      // Percorso relativo: funziona anche quando il servizio è montato sotto BASE_PATH
+      const res = await fetch('api/stats');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const s = await res.json();
       document.getElementById('stat-keys').textContent = s.keys;
@@ -159,6 +160,7 @@ Ogni <code>POST</code> sulla chiave azzera il conteggio; le letture (<code>GET</
   <tr><td><code>MAX_BODY</code></td><td>50kb</td><td>Dimensione massima del body</td></tr>
   <tr><td><code>RATE_LIMIT</code></td><td>60</td><td>Richieste al minuto per IP</td></tr>
   <tr><td><code>TRUST_PROXY</code></td><td>0</td><td>Numero di reverse proxy davanti al servizio (per leggere l'IP reale)</td></tr>
+  <tr><td><code>BASE_PATH</code></td><td>"" (vuoto)</td><td>Prefisso aggiunto davanti a tutte le rotte, compresa questa pagina. Con <code>BASE_PATH=/kv</code>: <code>/kv/api/kv/{key}</code>, <code>/kv/api/stats</code>, pagina su <code>/kv/</code></td></tr>
 </table>
 <p>I valori indicati in questa pagina sono quelli di default.</p>
 </body>

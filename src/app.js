@@ -22,6 +22,13 @@ const getToken = (req) => req.get('x-token') ?? req.query.token;
 // quindi l'errore va passato esplicitamente a next() per arrivare al gestore degli errori
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
+// Normalizza il prefisso delle rotte: '' (nessun prefisso) oppure '/qualcosa' senza '/' finale.
+// Esempi: undefined → '', '/' → '', 'kv' → '/kv', '/kv/' → '/kv', '/a/b' → '/a/b'
+function normalizeBasePath(basePath = '') {
+  const trimmed = String(basePath).trim().replace(/^\/+|\/+$/g, '');
+  return trimmed ? `/${trimmed}` : '';
+}
+
 // Legge una chiave non scaduta (undefined se assente o scaduta)
 async function find(key) {
   // updated_at è impostato a now() da ogni POST che salva il valore
@@ -66,13 +73,18 @@ function fromMultipart(req) {
  * @param {string} config.maxBody    dimensione massima del body (es. '50kb')
  * @param {number} config.rateLimit  richieste API al minuto per IP
  * @param {number} config.trustProxy numero di reverse proxy davanti al servizio
+ * @param {string} [config.basePath] prefisso aggiunto davanti a tutte le rotte (default '': nessun prefisso)
  */
-function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy }) {
+function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy, basePath }) {
   const app = express();
   app.set('trust proxy', trustProxy);
   app.use(express.json({ limit: maxBody }));
-  app.use(express.static(path.join(__dirname, '..', 'public')));
-  app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: rateLimitPerMinute }));
+
+  // Tutte le rotte (pagine statiche e API) sono definite su un router,
+  // montato poi sotto il prefisso BASE_PATH (o alla radice se il prefisso è vuoto)
+  const router = express.Router();
+  router.use(express.static(path.join(__dirname, '..', 'public')));
+  router.use('/api', rateLimit({ windowMs: 60 * 1000, limit: rateLimitPerMinute }));
 
   // Parser multipart/form-data: file tenuto in memoria (finisce comunque nel db come testo).
   // Ogni parte (file o campo) è limitata a maxBody; è ammesso un solo file, nel campo "file".
@@ -98,19 +110,19 @@ function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy
 
   // Validatore unico della chiave: Express lo esegue per ogni rotta che contiene :key
   // (GET, GET /payload, GET /updatedAt, POST, DELETE), prima dell'handler della rotta
-  app.param('key', (req, res, next, key) => {
+  router.param('key', (req, res, next, key) => {
     if (!KEY_RE.test(key))
       return res.status(400).json({ error: 'key must contain only lowercase letters, digits and -' });
     next();
   });
 
-  app.get('/api/kv/:key', wrap(async (req, res) => {
+  router.get('/api/kv/:key', wrap(async (req, res) => {
     const row = await load(req, res);
     // updatedAt è un Date: res.json lo serializza in ISO 8601 (UTC)
     if (row) res.json({ payload: row.payload, updatedAt: row.updated_at });
   }));
 
-  app.get('/api/kv/:key/payload', wrap(async (req, res) => {
+  router.get('/api/kv/:key/payload', wrap(async (req, res) => {
     const row = await load(req, res);
     if (!row) return;
     res.set('X-Content-Type-Options', 'nosniff');
@@ -122,7 +134,7 @@ function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy
 
   // Restituisce solo la data di ultimo aggiornamento, in testo semplice (ISO 8601, UTC).
   // Stesse regole di accesso della GET: 404 se assente/scaduta, 403 se il token è errato.
-  app.get('/api/kv/:key/updatedAt', wrap(async (req, res) => {
+  router.get('/api/kv/:key/updatedAt', wrap(async (req, res) => {
     const row = await load(req, res);
     if (row) res.type('text/plain').send(row.updated_at.toISOString());
   }));
@@ -130,7 +142,7 @@ function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy
   // Statistiche del db, calcolate sulle chiavi attive (non scadute):
   // totale chiavi e quante sono state aggiornate (updated_at) nell'ultimo minuto e nell'ultima ora.
   // Più POST sulla stessa chiave contano come una sola chiave aggiornata.
-  app.get('/api/stats', wrap(async (req, res) => {
+  router.get('/api/stats', wrap(async (req, res) => {
     const { rows: [stats] } = await pool.query(
       `SELECT
          count(*)::int AS keys,
@@ -143,7 +155,7 @@ function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy
 
   // Salva un valore. Accetta body JSON oppure multipart/form-data con gli stessi campi;
   // nel multipart il payload può essere sostituito da un file allegato nel campo "file".
-  app.post('/api/kv/:key', parseMultipart, wrap(async (req, res) => {
+  router.post('/api/kv/:key', parseMultipart, wrap(async (req, res) => {
     let body = req.body ?? {};
     if (req.is('multipart/form-data')) {
       const { fields, error } = fromMultipart(req);
@@ -178,12 +190,15 @@ function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy
     res.status(201).json({ key: req.params.key });
   }));
 
-  app.delete('/api/kv/:key', wrap(async (req, res) => {
+  router.delete('/api/kv/:key', wrap(async (req, res) => {
     const row = await load(req, res);
     if (!row) return;
     await pool.query('DELETE FROM kv WHERE key = $1', [req.params.key]);
     res.status(204).end();
   }));
+
+  // Monta il router sotto il prefisso configurato ('/' se il prefisso è vuoto)
+  app.use(normalizeBasePath(basePath) || '/', router);
 
   // Gestore finale degli errori, per tutte le rotte. Deve avere 4 parametri per essere riconosciuto da Express.
   // - errori "client" già classificati (es. JSON malformato 400, body troppo grande 413): stesso status, in JSON;
@@ -201,4 +216,4 @@ function createApp({ maxKeys, maxBody, rateLimit: rateLimitPerMinute, trustProxy
   return app;
 }
 
-module.exports = { createApp, MAX_TTL };
+module.exports = { createApp, normalizeBasePath, MAX_TTL };

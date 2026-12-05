@@ -8,6 +8,8 @@ const app = createApp({
   maxBody: process.env.MAX_BODY || '50kb',
   rateLimit: Number(process.env.RATE_LIMIT) || 60,
   trustProxy: Number(process.env.TRUST_PROXY) || 0,
+  // Prefisso davanti a tutte le rotte (es. '/kv' → /kv/api/kv/{key}); default '' = nessun prefisso
+  basePath: process.env.BASE_PATH || '',
 });
 
 // Avvio: crea/aggiorna lo schema del db, pianifica la pulizia giornaliera, poi apre la porta HTTP

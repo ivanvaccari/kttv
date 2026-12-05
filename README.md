@@ -119,5 +119,8 @@ The tests **empty the `kv` table**. For safety they use only `TEST_DATABASE_URL`
 | `MAX_BODY`     | 50kb    | Maximum body size (and of each multipart part)         |
 | `RATE_LIMIT`   | 60      | API requests per minute per IP                         |
 | `TRUST_PROXY`  | 0       | Number of reverse proxies in front of the service      |
+| `BASE_PATH`    | (empty) | Prefix added in front of all routes (e.g. `/kv`)       |
+
+With `BASE_PATH=/kv` every route moves under the prefix: the API becomes `/kv/api/kv/{key}`, `/kv/api/stats` and so on, and the documentation page is served at `/kv/`. A leading `/` is added and a trailing `/` removed if needed.
 
 `docker-compose.yml` sets these values explicitly, and those values take precedence over the defaults in the table.
