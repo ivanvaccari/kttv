@@ -1,0 +1,19 @@
+# Postgres usa-e-getta per la suite di test (npm run test:db:up / test:db:down).
+# Porta 5433 per non entrare in conflitto con altri Postgres locali;
+# dati in tmpfs (RAM): veloci e cancellati allo spegnimento del container.
+name: kv-app-test
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: kv
+      POSTGRES_PASSWORD: kv
+      POSTGRES_DB: kv_test
+    ports: ["5433:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    # Il comando "up --wait" attende che il db risponda prima di terminare
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kv", "-d", "kv_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

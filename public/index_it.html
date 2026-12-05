@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KV Service</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  code, pre { background: #f2f2f2; border-radius: 4px; }
+  code { padding: 0 4px; }
+  pre { padding: 12px; overflow-x: auto; }
+  td, th { text-align: left; padding: 4px 12px 4px 0; vertical-align: top; }
+  /* Avviso in stile "alert warning" di Bootstrap */
+  .alert { padding: 12px 16px; margin: 1rem 0; border: 1px solid #ffe69c; border-radius: 6px; background: #fff3cd; color: #664d03; }
+  /* Card in stile Bootstrap per le statistiche del db */
+  .card { border: 1px solid rgba(0,0,0,.175); border-radius: 6px; margin: 1.5rem 0; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .card-header { padding: 8px 16px; background: #f8f9fa; border-bottom: 1px solid rgba(0,0,0,.175); border-radius: 6px 6px 0 0; font-weight: 600; }
+  .card-body { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; }
+  .stat { flex: 1 1 160px; }
+  .stat-value { font-size: 2rem; font-weight: 600; line-height: 1.2; }
+  .stat-label { color: #6c757d; font-size: .875rem; }
+  .card-footer { padding: 6px 16px; background: #f8f9fa; border-top: 1px solid rgba(0,0,0,.175); border-radius: 0 0 6px 6px; color: #6c757d; font-size: .8rem; }
+  /* Pulsanti di cambio lingua, in alto a destra accanto al titolo */
+  .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .lang-switch { display: flex; gap: 4px; }
+  .lang-switch a { padding: 4px 10px; border: 1px solid #0d6efd; border-radius: 4px; color: #0d6efd; text-decoration: none; font-size: .875rem; font-weight: 600; }
+  .lang-switch a:hover { background: #e7f1ff; }
+  .lang-switch a.active { background: #0d6efd; color: #fff; pointer-events: none; }
+</style>
+</head>
+<body>
+<!-- Titolo e cambio lingua: index.html è la versione inglese, index_it.html quella italiana -->
+<div class="header">
+  <h1>KV Service</h1>
+  <nav class="lang-switch" aria-label="Lingua">
+    <a href="index.html" hreflang="en" lang="en">EN</a>
+    <a href="index_it.html" hreflang="it" class="active" aria-current="page">IT</a>
+  </nav>
+</div>
+
+<!-- Avviso: il servizio non è pensato per la produzione -->
+<div class="alert" role="alert">
+  <strong>⚠️ Attenzione:</strong> questo servizio è destinato esclusivamente allo sviluppo interno.
+  <strong>Non deve essere usato in un deployment di produzione.</strong>
+</div>
+
+<!-- Statistiche del db, lette da GET /api/stats e aggiornate ogni 30 secondi -->
+<div class="card">
+  <div class="card-header">Statistiche</div>
+  <div class="card-body">
+    <div class="stat"><div class="stat-value" id="stat-keys">–</div><div class="stat-label">Quantità chiavi</div></div>
+    <div class="stat"><div class="stat-value" id="stat-minute">–</div><div class="stat-label">Quantità chiavi aggiornate nell'ultimo minuto</div></div>
+    <div class="stat"><div class="stat-value" id="stat-hour">–</div><div class="stat-label">Quantità chiavi aggiornate nell'ultima ora</div></div>
+  </div>
+  <div class="card-footer" id="stat-footer">Caricamento…</div>
+</div>
+<script>
+  // Legge le statistiche e aggiorna la card; in caso di errore mantiene gli ultimi valori
+  async function loadStats() {
+    const footer = document.getElementById('stat-footer');
+    try {
+      const res = await fetch('/api/stats');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const s = await res.json();
+      document.getElementById('stat-keys').textContent = s.keys;
+      document.getElementById('stat-minute').textContent = s.keysUpdatedLastMinute;
+      document.getElementById('stat-hour').textContent = s.keysUpdatedLastHour;
+      footer.textContent = 'Aggiornato alle ' + new Date().toLocaleTimeString('it-IT');
+    } catch (e) {
+      footer.textContent = 'Statistiche non disponibili (' + e.message + ')';
+    }
+  }
+  loadStats();
+  // Intervallo di 30s: resta ben sotto il rate limit delle API
+  setInterval(loadStats, 30000);
+</script>
+<p>Servizio chiave/valore: salva una stringa (<code>payload</code>) associata a una chiave e la restituisce su richiesta.
+Opzionalmente la chiave può essere protetta da un <code>token</code>.</p>
+
+<h2>Salvare un valore</h2>
+<pre>POST /api/kv/{key}
+Content-Type: application/json
+
+{ "payload": "testo", "token": "Segreto1234567890abcd", "ttl": 3600, "contentType": "application/json" }</pre>
+<p>La <code>{key}</code> può contenere solo lettere minuscole, numeri e <code>-</code> (es. <code>mia-chiave-1</code>).
+Il vincolo vale per tutte le operazioni (<code>POST</code>, <code>GET</code>, <code>DELETE</code>): una chiave non valida restituisce <code>400</code>.</p>
+<table>
+  <tr><th>Campo</th><th>Descrizione</th></tr>
+  <tr><td><code>payload</code></td><td>Obbligatorio. Stringa da salvare.</td></tr>
+  <tr><td><code>token</code></td><td>Facoltativo. Se omesso la chiave è pubblica. Se presente deve essere di almeno 20 caratteri alfanumerici (<code>A-Z</code>, <code>a-z</code>, <code>0-9</code>).</td></tr>
+  <tr><td><code>ttl</code></td><td>Facoltativo. Durata in secondi, max 2592000 (30 giorni).</td></tr>
+  <tr><td><code>contentType</code></td><td>Facoltativo. Content-Type restituito da <code>/payload</code> (default <code>text/plain</code>).</td></tr>
+</table>
+<p>Se la chiave esiste già ed è protetta, serve il token attuale (header <code>x-token</code> o <code>?token=</code>).
+Ogni <code>POST</code> sovrascrive tutti i campi: un campo omesso viene azzerato.</p>
+
+<h3>Salvare un valore da form o file (multipart)</h3>
+<pre>POST /api/kv/{key}
+Content-Type: multipart/form-data</pre>
+<p>Stessi campi e stessi vincoli della versione JSON. In più, al posto di <code>payload</code> si può allegare un file nel campo <code>file</code>:
+il suo contenuto diventa il payload.</p>
+<ul>
+  <li>Va indicato <code>payload</code> oppure <code>file</code>, non entrambi.</li>
+  <li>Il file deve essere testo UTF-8 (i file binari vengono rifiutati con <code>400</code>) ed è ammesso un solo file.</li>
+  <li><code>ttl</code> deve essere un numero intero (es. <code>3600</code>).</li>
+  <li>Il file e ciascun campo possono essere grandi al massimo <strong>50 KB</strong>; oltre viene rifiutato con <code>413</code>.</li>
+</ul>
+
+<h2>Leggere un valore</h2>
+<pre>GET /api/kv/{key}            → { "payload": "testo", "updatedAt": "2026-12-05T10:30:00.000Z" }
+GET /api/kv/{key}/payload    → testo (con il contentType salvato)
+GET /api/kv/{key}/updatedAt  → 2026-12-05T10:30:00.000Z (text/plain)</pre>
+<p><code>updatedAt</code> è la data (ISO 8601, UTC) dell'ultima <code>POST</code> che ha salvato il valore.
+In <code>/payload</code> la stessa data è nell'header <code>Last-Modified</code>.</p>
+<p>Per le chiavi protette passa il token con l'header <code>x-token</code> o con <code>?token=</code>.</p>
+
+<h2>Statistiche</h2>
+<pre>GET /api/stats  → { "keys": 120, "keysUpdatedLastMinute": 3, "keysUpdatedLastHour": 45 }</pre>
+<p>Chiavi attive (non scadute) e quante di queste sono state aggiornate nell'ultimo minuto e nell'ultima ora.
+Più <code>POST</code> sulla stessa chiave contano come una sola chiave aggiornata.</p>
+
+<h2>Eliminare un valore</h2>
+<pre>DELETE /api/kv/{key}         → 204</pre>
+<p>Per le chiavi protette serve il token.</p>
+
+<h2>Esempio</h2>
+<pre>curl -X POST -H 'Content-Type: application/json' \
+  -d '{"payload":"ciao","token":"abcdefghij0123456789","ttl":86400}' http://host/api/kv/test
+
+curl -F 'file=@dati.json' -F 'contentType=application/json' \
+  -F 'token=abcdefghij0123456789' http://host/api/kv/test
+
+curl -H 'x-token: abcdefghij0123456789' http://host/api/kv/test/payload
+
+curl -X DELETE -H 'x-token: abcdefghij0123456789' http://host/api/kv/test</pre>
+
+<h2>Errori</h2>
+<p><code>400</code> parametri non validi (es. chiave con caratteri non ammessi o token troppo corto) · <code>403</code> token errato · <code>404</code> chiave inesistente o scaduta · <code>413</code> body troppo grande · <code>429</code> troppe richieste · <code>500</code> errore interno (es. database non raggiungibile) · <code>507</code> limite chiavi raggiunto</p>
+<p>Tutti gli errori hanno un body JSON nella forma <code>{ "error": "messaggio" }</code>.</p>
+
+<h2>Limiti</h2>
+<ul>
+  <li>Massimo <strong>1000 chiavi</strong>. Raggiunto il limite non si possono creare nuove chiavi, ma quelle esistenti si possono ancora aggiornare.</li>
+  <li>Body della <code>POST</code> al massimo di <strong>50 KB</strong>; oltre viene rifiutato con <code>413</code>.</li>
+  <li>Massimo <strong>60 richieste al minuto</strong> per IP sulle API; oltre risponde <code>429</code>.</li>
+</ul>
+
+<h2>Eliminazione automatica</h2>
+<p>Una chiave con <code>ttl</code> non è più leggibile dopo la scadenza.
+Inoltre ogni giorno alle 03:00 (UTC) vengono eliminate le chiavi scadute e quelle non scritte da più di <strong>1 mese</strong>.
+Ogni <code>POST</code> sulla chiave azzera il conteggio; le letture (<code>GET</code>) no.</p>
+
+<h2>Configurazione (variabili d'ambiente)</h2>
+<table>
+  <tr><th>Variabile</th><th>Default</th><th>Descrizione</th></tr>
+  <tr><td><code>DATABASE_URL</code></td><td>-</td><td>Connessione a Postgres</td></tr>
+  <tr><td><code>PORT</code></td><td>3000</td><td>Porta HTTP</td></tr>
+  <tr><td><code>MAX_KEYS</code></td><td>1000</td><td>Numero massimo di chiavi</td></tr>
+  <tr><td><code>MAX_BODY</code></td><td>50kb</td><td>Dimensione massima del body</td></tr>
+  <tr><td><code>RATE_LIMIT</code></td><td>60</td><td>Richieste al minuto per IP</td></tr>
+  <tr><td><code>TRUST_PROXY</code></td><td>0</td><td>Numero di reverse proxy davanti al servizio (per leggere l'IP reale)</td></tr>
+</table>
+<p>I valori indicati in questa pagina sono quelli di default.</p>
+</body>
+</html>

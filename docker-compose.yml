@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: kv
+      POSTGRES_PASSWORD: kv
+      POSTGRES_DB: kv
+  app:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://kv:kv@db:5432/kv
+      MAX_KEYS: 5000
+      MAX_BODY: 100kb
+      RATE_LIMIT: 60
+      TRUST_PROXY: 0
+    depends_on: [db]
+    restart: on-failure
