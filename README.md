@@ -179,11 +179,19 @@ Start it with `docker compose up --build -d`, follow the logs with `docker compo
 
 ### CI: image on Docker Hub
 
-The GitHub Actions workflow [.github/workflows/docker.yml](.github/workflows/docker.yml) builds and pushes the image to Docker Hub as `<DOCKERHUB_USERNAME>/kttv` (`linux/amd64` only).
+The GitHub Actions workflow [.github/workflows/docker.yml](.github/workflows/docker.yml) builds and pushes the image to Docker Hub as `<DOCKERHUB_USERNAME>/kttv` for `linux/amd64` and `linux/arm64` (multi-architecture image; `arm64` is built with QEMU emulation).
 
-- Push to `main`: tags `latest` and `sha-<commit>`.
-- Git tag `v1.2.3`: tags `1.2.3` and `1.2`.
-- Pull request: build only, no push.
+The workflow runs **only** when a version tag (`v1.2.3`) is pushed; pushes to `main` and pull requests do not trigger a build.
+
+- Git tag `v1.2.3`: tags `1.2.3`, `1.2`, `latest` and `sha-<commit>`.
+- Pre-release tag (e.g. `v1.2.3-rc1`): tags `1.2.3-rc1` and `sha-<commit>` only (no `latest`, no `1.2`).
+
+To publish a release:
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
 
 It needs two repository secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token with Read & Write permission).
 

@@ -5,23 +5,22 @@
 #   DOCKERHUB_TOKEN     access token Docker Hub (Account settings → Personal access tokens,
 #                       permesso "Read & Write"); NON usare la password dell'account
 #
-# Immagine pubblicata: <DOCKERHUB_USERNAME>/kv-app, con i tag:
-#   - latest            ad ogni push su main
-#   - sha-<commit>      ad ogni push (per risalire al commit esatto)
-#   - 1.2.3 / 1.2       quando si pusha un tag git v1.2.3
-# Sulle pull request l'immagine viene solo costruita (verifica che il build funzioni), senza push.
+# La pipeline parte SOLO quando si pusha un tag git di versione (es. v1.2.3):
+# i push su main e le pull request non avviano alcun build.
+#
+# Immagine pubblicata: <DOCKERHUB_USERNAME>/kttv, con i tag:
+#   - 1.2.3 / 1.2       dal tag git v1.2.3
+#   - latest            aggiunto in automatico da metadata-action per i tag di versione
+#                       che non sono pre-release (es. non per v1.2.3-rc1)
+#   - sha-<commit>      per risalire al commit esatto
 name: Docker image
 
 on:
   push:
-    branches: [main]
+    # Solo tag di versione semver con prefisso "v"; nessun trigger sui branch
     tags: ['v*.*.*']
-  pull_request:
-    branches: [main]
-  # Permette di lanciare la pipeline a mano dalla tab Actions
-  workflow_dispatch:
 
-# Un solo run alla volta per branch/tag: un nuovo push annulla il run precedente ancora in corso
+# Un solo run alla volta per tag: un nuovo push dello stesso tag annulla il run precedente ancora in corso
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -38,39 +37,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # QEMU: emula arm64 sul runner x86-64, necessario per il build multi-architettura
+      - uses: docker/setup-qemu-action@v3
+
       # Buildx: necessario per build-push-action e per la cache dei layer su GitHub Actions
       - uses: docker/setup-buildx-action@v3
 
-      # Login su Docker Hub: saltato sulle pull request (non si fa push, e i secret non sono disponibili per le PR da fork)
+      # Login su Docker Hub con i secret del repository
       - name: Login to Docker Hub
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Calcola tag ed etichette OCI dell'immagine in base all'evento (branch, tag git, commit)
+      # Calcola tag ed etichette OCI dell'immagine a partire dal tag git di versione
       - name: Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
-          # Nelle PR da fork i secret sono vuoti: si usa un nome segnaposto (tanto non si fa push)
-          images: ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/${{ env.IMAGE_NAME }}
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+          # "latest" non è elencato: con il flavor di default (latest=auto) metadata-action
+          # lo aggiunge da solo per i tag semver che non sono pre-release
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha
 
-      # Build con il Dockerfile del repository; push solo fuori dalle pull request.
+      # Build con il Dockerfile del repository e push su Docker Hub.
       # La cache dei layer è salvata su GitHub Actions per velocizzare i build successivi.
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: .
-          # Solo architettura x86-64
-          platforms: linux/amd64
-          push: ${{ github.event_name != 'pull_request' }}
+          # Immagine multi-architettura: x86-64 e ARM 64 bit (es. Apple Silicon, Raspberry Pi 4/5, AWS Graviton).
+          # Docker sceglie in automatico la variante giusta al pull.
+          platforms: linux/amd64,linux/arm64
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
