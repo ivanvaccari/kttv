@@ -22,6 +22,108 @@ The full API documentation is the page [public/index.html](public/index.html), s
 - **Limits:** maximum number of keys, maximum body size and per-IP rate limit.
 - **Automatic cleanup:** every day at 03:00, expired keys and keys not written for more than a month are deleted.
 
+## API
+
+The `{key}` may contain only lowercase letters, digits and `-` (e.g. `my-key-1`). This rule applies to every operation (`POST`, `GET`, `DELETE`): an invalid key returns `400`.
+
+For protected keys, pass the token with the `x-token` header or with the `?token=` query parameter.
+
+### Store a value (JSON)
+
+```http
+POST /api/kv/{key}
+Content-Type: application/json
+
+{ "payload": "text", "token": "Secret1234567890abcde", "ttl": 3600, "contentType": "application/json" }
+```
+
+| Field         | Description                                                                                                  |
+|---------------|--------------------------------------------------------------------------------------------------------------|
+| `payload`     | Required. String to store.                                                                                   |
+| `token`       | Optional. If omitted, the key is public. If present, at least 20 alphanumeric characters (`A-Z`, `a-z`, `0-9`). |
+| `ttl`         | Optional. Lifetime in seconds, max 2592000 (30 days).                                                         |
+| `contentType` | Optional. Content-Type returned by `/payload` (default `text/plain`).                                         |
+
+If the key already exists and is protected, the current token is required. Every `POST` overwrites all fields: an omitted field is cleared.
+
+### Store a value from a form or file (multipart)
+
+```http
+POST /api/kv/{key}
+Content-Type: multipart/form-data
+```
+
+Same fields and same rules as the JSON version. In addition, instead of `payload` you can attach a file in the `file` field: its content becomes the payload.
+
+- Send either `payload` or `file`, not both.
+- The file must be UTF-8 text (binary files are rejected with `400`) and only one file is allowed.
+- `ttl` must be an integer (e.g. `3600`).
+- The file and each field can be at most **50 KB**; anything larger is rejected with `413`.
+
+### Read a value
+
+```text
+GET /api/kv/{key}            → { "payload": "text", "updatedAt": "2026-12-05T10:30:00.000Z" }
+GET /api/kv/{key}/payload    → text (with the stored contentType)
+GET /api/kv/{key}/updatedAt  → 2026-12-05T10:30:00.000Z (text/plain)
+```
+
+`updatedAt` is the date (ISO 8601, UTC) of the last `POST` that stored the value. In `/payload` the same date is in the `Last-Modified` header.
+
+### Statistics
+
+```text
+GET /api/stats  → { "keys": 120, "keysUpdatedLastMinute": 3, "keysUpdatedLastHour": 45 }
+```
+
+Active (not expired) keys, and how many of them were updated in the last minute and in the last hour. Several `POST`s on the same key count as a single updated key.
+
+### Delete a value
+
+```text
+DELETE /api/kv/{key}         → 204
+```
+
+Protected keys require the token.
+
+### Examples
+
+```sh
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"payload":"hello","token":"abcdefghij0123456789","ttl":86400}' http://host/api/kv/test
+
+curl -F 'file=@data.json' -F 'contentType=application/json' \
+  -F 'token=abcdefghij0123456789' http://host/api/kv/test
+
+curl -H 'x-token: abcdefghij0123456789' http://host/api/kv/test/payload
+
+curl -X DELETE -H 'x-token: abcdefghij0123456789' http://host/api/kv/test
+```
+
+### Errors
+
+| Status | Meaning                                                                      |
+|--------|------------------------------------------------------------------------------|
+| `400`  | Invalid parameters (e.g. key with disallowed characters or token too short) |
+| `403`  | Wrong token                                                                  |
+| `404`  | Key not found or expired                                                     |
+| `413`  | Body too large                                                               |
+| `429`  | Too many requests                                                            |
+| `500`  | Internal error (e.g. database unreachable)                                   |
+| `507`  | Key limit reached                                                            |
+
+All errors have a JSON body of the form `{ "error": "message" }`.
+
+### Limits
+
+- At most **1000 keys** (`MAX_KEYS`). Once the limit is reached no new keys can be created, but existing keys can still be updated.
+- `POST` body at most **50 KB** (`MAX_BODY`); anything larger is rejected with `413`.
+- At most **60 requests per minute** per IP on the API (`RATE_LIMIT`); beyond that the response is `429`.
+
+### Automatic deletion
+
+A key with a `ttl` can no longer be read after it expires. In addition, every day at 03:00 (UTC) expired keys and keys not written for more than **1 month** are deleted. Every `POST` on the key resets the count; reads (`GET`) do not.
+
 
 ## Build and run with Docker (recommended)
 
